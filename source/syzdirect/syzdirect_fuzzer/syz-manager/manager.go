@@ -246,12 +246,15 @@ func RunManager(cfg *mgrconfig.Config) {
 			corpusCover := mgr.stats.corpusCover.get()
 			corpusSignal := mgr.stats.corpusSignal.get()
 			maxSignal := mgr.stats.maxSignal.get()
+			minDistance := mgr.stats.minDistance.get()
+			maxDistance := mgr.stats.maxDistance.get()
 			mgr.mu.Unlock()
 			numReproducing := atomic.LoadUint32(&mgr.numReproducing)
 			numFuzzing := atomic.LoadUint32(&mgr.numFuzzing)
 
-			log.Logf(0, "VMs %v, executed %v, cover %v, signal %v/%v, crashes %v, repro %v",
-				numFuzzing, executed, corpusCover, corpusSignal, maxSignal, crashes, numReproducing)
+			log.Logf(0, "VMs %v, executed %v, cover %v, signal %v/%v, crashes %v, repro %v, dist %v/%v",
+				numFuzzing, executed, corpusCover, corpusSignal, maxSignal, crashes, numReproducing,
+				minDistance, maxDistance)
 		}
 	}()
 
@@ -633,7 +636,7 @@ func (mgr *Manager) loadCorpus() map[int]map[int]bool {
 		for i := len(p.Calls) - 1; i >= 0; i-- {
 			if rcalls, ok := mgr.serv.callPairMap[p.Calls[i].Meta.ID]; ok {
 				tcallId, rcallId := p.Calls[i].Meta.ID, -1
-				for j := 0; j < i && rcallId != -1; j++ {
+				for j := 0; j < i && rcallId == -1; j++ {
 					for _, rcall := range rcalls {
 						if rcall == p.Calls[j].Meta.ID {
 							rcallId = rcall

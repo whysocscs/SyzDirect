@@ -53,13 +53,13 @@ TARGETGOARCH := $(TARGETVMARCH)
 export GO111MODULE=on
 export GOBIN=$(shell pwd -P)/bin
 
-GITREV=$(shell git rev-parse HEAD)
-ifeq ("$(shell git diff --shortstat)", "")
+GITREV=$(shell git rev-parse HEAD 2>/dev/null || printf 'source-archive')
+ifeq ("$(shell git diff --shortstat 2>/dev/null)", "")
 	REV=$(GITREV)
 else
 	REV=$(GITREV)+
 endif
-GITREVDATE=$(shell git log -n 1 --format="%cd" --date=format:%Y%m%d-%H%M%S)
+GITREVDATE=$(shell git log -n 1 --format="%cd" --date=format:%Y%m%d-%H%M%S 2>/dev/null || date -u +%Y%m%d-%H%M%S)
 
 # Don't generate symbol table and DWARF debug info.
 # Reduces build time and binary sizes considerably.

@@ -256,7 +256,11 @@ func checkSimpleProgram(args *checkArgs, features *host.Features) error {
 	}
 	defer env.Close()
 	p := args.target.DataMmapProg()
-	output, info, hanged, err := env.Exec(args.ipcExecOpts, p)
+	execOpts := *args.ipcExecOpts
+	// Collect raw cover for machine-check diagnostics and to tolerate kernels
+	// that only provide a minimal signal for the mmap sanity program.
+	execOpts.Flags |= ipc.FlagCollectCover
+	output, info, hanged, err := env.Exec(&execOpts, p)
 	if err != nil {
 		return fmt.Errorf("program execution failed: %v\n%s", err, output)
 	}
@@ -269,10 +273,17 @@ func checkSimpleProgram(args *checkArgs, features *host.Features) error {
 	if info.Calls[0].Errno != 0 {
 		return fmt.Errorf("simple call failed: %+v\n%s", info.Calls[0], output)
 	}
-	if args.ipcConfig.Flags&ipc.FlagSignal != 0 && len(info.Calls[0].Signal) < 2 {
-		return fmt.Errorf("got no coverage:\n%s", output)
+	callInfo := info.Calls[0]
+	log.Logf(0, "simple program result: signal=%d cover=%d dist=%v flags=%v",
+		len(callInfo.Signal), len(callInfo.Cover), callInfo.Dist, callInfo.Flags)
+	if args.ipcConfig.Flags&ipc.FlagSignal != 0 && len(callInfo.Signal) < 2 {
+		if len(callInfo.Cover) == 0 && len(callInfo.Signal) == 0 {
+			return fmt.Errorf("got no coverage:\n%s", output)
+		}
+		log.Logf(0, "limited machine-check coverage detected, proceeding with signal=%d cover=%d",
+			len(callInfo.Signal), len(callInfo.Cover))
 	}
-	if len(info.Calls[0].Signal) < 1 {
+	if len(callInfo.Signal) < 1 {
 		return fmt.Errorf("got no fallback coverage:\n%s", output)
 	}
 	return nil
