@@ -34,6 +34,9 @@ io_uring_register$IORING_REGISTER_EVENTFD_ASYNC(fd fd_io_uring, opcode const[IOR
 io_uring_register$IORING_REGISTER_PROBE(fd fd_io_uring, opcode const[IORING_REGISTER_PROBE], arg ptr[inout, io_uring_probe], nr_args len[arg:ops])
 io_uring_register$IORING_REGISTER_PERSONALITY(fd fd_io_uring, opcode const[IORING_REGISTER_PERSONALITY], arg const[0], nr_args const[0]) ioring_personality_id
 io_uring_register$IORING_UNREGISTER_PERSONALITY(fd fd_io_uring, opcode const[IORING_UNREGISTER_PERSONALITY], arg const[0], nr_args ioring_personality_id)
+io_uring_register$IORING_REGISTER_PBUF_RING(fd fd_io_uring, opcode const[IORING_REGISTER_PBUF_RING], arg ptr[in, io_uring_buf_reg], nr_args const[1])
+io_uring_register$IORING_UNREGISTER_PBUF_RING(fd fd_io_uring, opcode const[IORING_UNREGISTER_PBUF_RING], arg ptr[in, io_uring_buf_reg_unregister], nr_args const[1])
+io_uring_register$IORING_REGISTER_PBUF_STATUS(fd fd_io_uring, opcode const[IORING_REGISTER_PBUF_STATUS], arg ptr[inout, io_uring_buf_status], nr_args const[1])
 
 # The mmap'ed area for SQ and CQ rings are really the same -- the difference is
 # accounted for with the usage of offsets.
@@ -96,6 +99,64 @@ io_uring_files_update {
 	fds	ptr64[in, array[fd]]
 }
 
+io_uring_buf_reg [
+	user	io_uring_buf_reg_user
+	user_inc	io_uring_buf_reg_user_inc
+	mmap	io_uring_buf_reg_mmap
+	mmap_inc	io_uring_buf_reg_mmap_inc
+]
+
+io_uring_buf_reg_user {
+	ring_addr	vma
+	ring_entries	const[4, int32]
+	bgid		io_uring_bgid[int16]
+	flags		const[0, int16]
+	min_left	const[0, int32]
+	resv		array[const[0, int32], 5]
+}
+
+io_uring_buf_reg_user_inc {
+	ring_addr	vma
+	ring_entries	const[4, int32]
+	bgid		io_uring_bgid[int16]
+	flags		const[2, int16]
+	min_left	int32[0:4096]
+	resv		array[const[0, int32], 5]
+}
+
+io_uring_buf_reg_mmap {
+	ring_addr	const[0, int64]
+	ring_entries	const[4, int32]
+	bgid		io_uring_bgid[int16]
+	flags		const[1, int16]
+	min_left	const[0, int32]
+	resv		array[const[0, int32], 5]
+}
+
+io_uring_buf_reg_mmap_inc {
+	ring_addr	const[0, int64]
+	ring_entries	const[4, int32]
+	bgid		io_uring_bgid[int16]
+	flags		const[3, int16]
+	min_left	int32[0:4096]
+	resv		array[const[0, int32], 5]
+}
+
+io_uring_buf_reg_unregister {
+	ring_addr	const[0, int64]
+	ring_entries	const[0, int32]
+	bgid		io_uring_bgid[int16]
+	flags		const[0, int16]
+	min_left	const[0, int32]
+	resv		array[const[0, int32], 5]
+}
+
+io_uring_buf_status {
+	buf_group	io_uring_bgid[int32]
+	head		int32	(out)
+	resv		array[const[0, int32], 8]
+}
+
 io_uring_params {
 	sq_entries	int32	(out)
 	cq_entries	int32[0:IORING_MAX_CQ_ENTRIES]	(inout)
@@ -123,6 +184,8 @@ syz_io_uring_complete(ring_ptr ring_ptr) fd
 
 # Submit sqe into the sq_ring
 syz_io_uring_submit(ring_ptr ring_ptr, sqes_ptr sqes_ptr, sqe ptr[in, io_uring_sqe_u], sqes_index int32)
+syz_io_uring_submit$pbuf_recv(ring_ptr ring_ptr, sqes_ptr sqes_ptr, sqe ptr[in, io_uring_sqe_pbuf_recv], sqes_index int32)
+syz_io_uring_submit$pbuf_recv_bundle(ring_ptr ring_ptr, sqes_ptr sqes_ptr, sqe ptr[in, io_uring_sqe_pbuf_recv_bundle], sqes_index int32)
 
 io_uring_sqe_u [
 	IORING_OP_NOP			io_uring_sqe$nop
@@ -184,6 +247,32 @@ type io_uring_sqe[OP, IOPRIO, FD, OFF, ADDR, LEN, MISC_FLAGS, USER_DATA, MISC] {
 } [size[SIZEOF_IO_URING_SQE]]
 
 define SIZEOF_IO_URING_SQE	64
+
+io_uring_sqe_pbuf_recv {
+	opcode		const[IORING_OP_RECV, int8]
+	flags		const[32, int8]
+	ioprio		const[0, int16]
+	fd		sock
+	off		const[0, int64]
+	addr		const[0, int64]
+	len		const[0, int32]
+	misc_flags	flags[recv_flags, int32]
+	user_data	flags[sqe_user_data_not_openat, int64]
+	misc		buf_group_personality_misc
+} [size[SIZEOF_IO_URING_SQE]]
+
+io_uring_sqe_pbuf_recv_bundle {
+	opcode		const[IORING_OP_RECV, int8]
+	flags		const[32, int8]
+	ioprio		const[16, int16]
+	fd		sock
+	off		const[0, int64]
+	addr		const[0, int64]
+	len		int32[1:4096]
+	misc_flags	flags[recv_flags, int32]
+	user_data	flags[sqe_user_data_not_openat, int64]
+	misc		buf_group_personality_misc
+} [size[SIZEOF_IO_URING_SQE]]
 
 # # # # # # # # # # # # # # # # # # # # # # # # # # # # # # # # # # # # # # # #
 
@@ -254,7 +343,7 @@ type io_uring_sqe$tee io_uring_sqe[IORING_OP_TEE, const[0, int16], fd_or_fixed_f
 # Flags, enumerations, and misc fields of sqe ops
 #
 
-iosqe_flags = IOSQE_IO_DRAIN_BIT, IOSQE_IO_LINK_BIT, IOSQE_IO_HARDLINK_BIT, IOSQE_ASYNC_BIT, IOSQE_BUFFER_SELECT_BIT, IOSQE_FIXED_FILE_BIT
+iosqe_flags = 1, 2, 4, 8, 16, 32
 
 fd_or_fixed_fd_index [
 	fd		fd

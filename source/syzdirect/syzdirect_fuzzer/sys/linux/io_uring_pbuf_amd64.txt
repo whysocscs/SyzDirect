@@ -1,0 +1,26 @@
+meta arches["amd64"]
+
+resource pbuf_ring_ptr[int64]
+
+# Kernel-allocated provided-buffer rings are mapped with:
+# IORING_OFF_PBUF_RING | (bgid << IORING_OFF_PBUF_SHIFT).
+# Keep a few fixed bgid variants so syzkaller can compose register -> mmap ->
+# ring write -> buffer-select I/O programs.
+mmap$IORING_OFF_PBUF_RING0(addr vma, len len[addr], prot const[3], flags const[1], fd fd_io_uring, offset const[0x80000000]) pbuf_ring_ptr
+mmap$IORING_OFF_PBUF_RING1(addr vma, len len[addr], prot const[3], flags const[1], fd fd_io_uring, offset const[0x80010000]) pbuf_ring_ptr
+mmap$IORING_OFF_PBUF_RING2(addr vma, len len[addr], prot const[3], flags const[1], fd fd_io_uring, offset const[0x80020000]) pbuf_ring_ptr
+mmap$IORING_OFF_PBUF_RING3(addr vma, len len[addr], prot const[3], flags const[1], fd fd_io_uring, offset const[0x80030000]) pbuf_ring_ptr
+
+# struct io_uring_buf is 16 bytes: addr/u64, len/u32, bid/u16, resv/u16.
+# The first entry's resv field aliases io_uring_buf_ring.tail, so offset 14
+# controls availability for the ring-buffer selection path.
+io_uring_pbuf_ring_u64_offsets = 0, 16, 32, 48
+io_uring_pbuf_ring_u32_offsets = 8, 24, 40, 56
+io_uring_pbuf_ring_u16_offsets = 12, 14, 28, 30, 44, 46, 60, 62
+
+syz_memcpy_off$IO_URING_PBUF_RING_U64(dst pbuf_ring_ptr, off flags[io_uring_pbuf_ring_u64_offsets], src ptr[in, int64], src_off const[0], nbytes const[8])
+syz_memcpy_off$IO_URING_PBUF_RING_U32(dst pbuf_ring_ptr, off flags[io_uring_pbuf_ring_u32_offsets], src ptr[in, int32], src_off const[0], nbytes const[4])
+syz_memcpy_off$IO_URING_PBUF_RING_U16(dst pbuf_ring_ptr, off flags[io_uring_pbuf_ring_u16_offsets], src ptr[in, int16], src_off const[0], nbytes const[2])
+syz_memcpy_off$IO_URING_PBUF_USER_U64(dst vma, off flags[io_uring_pbuf_ring_u64_offsets], src ptr[in, int64], src_off const[0], nbytes const[8])
+syz_memcpy_off$IO_URING_PBUF_USER_U32(dst vma, off flags[io_uring_pbuf_ring_u32_offsets], src ptr[in, int32], src_off const[0], nbytes const[4])
+syz_memcpy_off$IO_URING_PBUF_USER_U16(dst vma, off flags[io_uring_pbuf_ring_u16_offsets], src ptr[in, int16], src_off const[0], nbytes const[2])
